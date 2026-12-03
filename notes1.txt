@@ -1,6 +1,8 @@
 cd dataguard
 
 git init
+git config --global user.email "sparkfuture21@gmail.com"
+git config user.email
 git add .
 git commit -m "dataguard: flink validator and confluent streaming agent"
 git branch -M main
