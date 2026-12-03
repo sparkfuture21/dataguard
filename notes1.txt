@@ -18,6 +18,16 @@ show models;
 
 SHOW CREATE MODEL llm_textgen_model;
 CREATE MODEL `env1`.`kafka1`.`llm_textgen_model`
+INPUT (`message` VARCHAR(2147483647))
+OUTPUT (`response` VARCHAR(2147483647))
+WITH (
+  'confluent.model' = 'anthropic.claude-sonnet-4-6',
+  'confluent.system_prompt' = 'You are a data-quality incident responder. Use the available tools, state evidence, identify likely root cause, and propose only safe, approval-gated remediation actions.',
+  'provider' = 'confluent',
+  'task' = 'text_generation'
+)
+
+CREATE MODEL `env1`.`kafka1`.`llm_textgen_model`
 INPUT (`prompt` VARCHAR(2147483647))
 OUTPUT (`response` VARCHAR(2147483647))
 WITH (
@@ -39,6 +49,26 @@ Copy
   'confluent.params.max_tokens'='50000',
   'provider'='confluent',
   'task'='text_generation'
+)
+
+show agents;
+show create agent dataguard_incident_agent;
+CREATE AGENT `env1`.`kafka1`.`dataguard_incident_agent`
+USING MODEL `env1`.`kafka1`.`llm_textgen_model`
+USING PROMPT 'You are a data-quality incident responder. Use the available tools to retrieve the data contract, current quality metrics, open incidents, and producer metadata. Explain the likely root cause using evidence. Identify the owning team and downstream impact. Recommend one safe, approval-gated next action. Do not take action directly.'
+USING TOOLS `env1`.`kafka1`.`dataguard_rtce_context`
+WITH (
+  'max_iterations' = '10'
+)
+
+show tools;
+show create tool dataguard_rtce_context;
+CREATE TOOL `env1`.`kafka1`.`dataguard_rtce_context`
+USING CONNECTION `env1`.`kafka1`.`dataguard_rtce_mcp_streamable`
+COMMENT 'Discover Lightning Tables, inspect schemas, and run read-only queries through the Real-Time Context Engine.'
+WITH (
+  'allowed_tools' = 'listTopics,getMetadata,queryData',
+  'type' = 'mcp'
 )
 
 # Full deployment: infrastructure, Lightning Tables, agent, and application setup
