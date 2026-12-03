@@ -1,0 +1,44 @@
+cd dataguard
+
+git init
+git add .
+git commit -m "dataguard: flink validator and confluent streaming agent"
+git branch -M main
+git remote add origin https://github.com/sparkfuture21/dataguard.git
+#git remote set-url origin https://github.com/sparkfuture21/dataguard.git
+git push -u origin main
+
+============================
+sudo apt update
+sudo apt install gh
+gh auth login
+(use https and login with web browser)
+ADAB-7846
+gh repo create sparkfuture21/dataguard --public 
+gh repo create sparkfuture21/dataguard --private
+
+gh repo create sparkfuture21/dataguard --public --license mit
+
+gh api licenses/mit --jq .body > LICENSE
+Edit LICENSE to replace [year] and [fullname], then commit and push:
+git add LICENSE
+git commit -m "Add MIT license"
+git push -u origin main
+===
+If this is your own project and you want others to freely use 
+and modify it, MIT License is a simple, common choice.
+
+If you want the repository private or 
+don’t want to grant reuse rights, choose No license. 
+
+If it’s public and you want explicit patent protections too, 
+consider Apache License 2.0. 
+Don’t apply a license to code you don’t have the rights to license.
+===
+
+
+
+stream lineage image link
+https://ibb.co/pvHvTn4W
+
+https://spark-future.imgbb.com/

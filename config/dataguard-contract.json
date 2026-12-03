@@ -1,0 +1,9 @@
+{
+  "table_id": "orders",
+  "owner_team": "payments-ingest",
+  "on_call_channel": "#payments-oncall",
+  "max_null_rate": {"customer_id": 0.01},
+  "freshness_sla_seconds": 300,
+  "criticality": "P1",
+  "downstream_dependencies": ["finance_revenue", "customer_360", "churn_features"]
+}

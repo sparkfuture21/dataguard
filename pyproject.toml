@@ -1,0 +1,19 @@
+[project]
+name = "dataguard"
+version = "0.3.0"
+description = "DataGuard: contract enforcement and AI incident response on Confluent Cloud"
+requires-python = ">=3.10"
+dependencies = [
+  "confluent-kafka[schema-registry,json]>=2.5.0",
+  "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+dataguard-produce = "dataguard.producer:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dataguard"]

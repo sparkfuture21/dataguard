@@ -1,0 +1,28 @@
+confluent_cloud_api_key    = "<cloud-api-key>"
+confluent_cloud_api_secret = "<cloud-api-secret>"
+
+# Create everything new (default):
+create_environment   = true
+environment_name     = "dataguard"
+create_kafka_cluster = true
+kafka_cluster_name   = "dataguard"
+
+# Or reuse existing:
+# create_environment       = false
+# confluent_environment_id = "env-xxxxx"
+# create_kafka_cluster     = false
+# kafka_cluster_id         = "lkc-xxxxx"
+
+cloud         = "AWS"
+region        = "us-east-1"
+flink_max_cfu = 10
+
+# Set true only if the hackathon environment does not already provide llm_textgen_model.
+# When true, Terraform creates a new Confluent managed model named llm_textgen_model.
+# When false, DataGuard reuses the pre-provisioned llm_textgen_model.
+create_llm_textgen_model = false
+
+# Used only when create_llm_textgen_model = true.
+managed_model_name = "anthropic.claude-sonnet-4-6"
+
+rtce_mcp_endpoint = "<real-time-context-engine-mcp-endpoint>"
