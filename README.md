@@ -102,3 +102,5 @@ SELECT * FROM `dataguard-agent-recommendations`;
 - `terraform destroy` stops statements. Topics created by Flink DDL remain if you reuse an existing cluster.
 - `EnvironmentAdmin` for the app-manager account is for hackathon speed; narrow it for production.
 - Iceberg sink is not wired up. Add the Iceberg Sink connector on `dataguard-valid-events` next.
+
+#latest
