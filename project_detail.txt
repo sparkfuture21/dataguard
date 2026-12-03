@@ -11,9 +11,16 @@ https://ibb.co/hFLPHT80
 
 What business problem does your app solve, who is affected, and what is the measurable benefit?
 ======================================================================================================
-DataGuard validates incoming Kafka events against a data contract, routes invalid records to a quarantine topic, and detects a high null customer_id rate. The demo prepares a valid-events topic for downstream use; an Iceberg sink is not currently connected.
+DataGuard validates incoming Kafka events against a data contract, 
+routes invalid records to a quarantine topic, and detects a high null customer_id rate. 
+The demo prepares a valid-events topic for downstream use; an Iceberg sink is not currently connected.
 
-When the null rate exceeds the 1% threshold in a five-minute tumbling event-time window, Flink raises a NULL_RATE_BREACH incident and the Streaming Agent provides an evidence-based, approval-gated recommendation. The metric is emitted after the window closes and its watermark passes the end time. In the demo, healthy traffic stays below 1%, while the fault scenario pushes the null rate to about 18%.
+When the null rate exceeds the 1% threshold in a five-minute tumbling event-time window, 
+Flink raises a NULL_RATE_BREACH incident and the Streaming Agent provides an evidence-based, 
+approval-gated recommendation. 
+The metric is emitted after the window closes and its watermark passes the end time.
+In the demo, healthy traffic stays below 1%, while the fault scenario pushes the null rate
+to about 18%.
 
 Who benefits:
 
@@ -35,7 +42,8 @@ Incident triage is faster because the agent surfaces contract, metrics, incident
 
 Downstream analytics and AI systems are protected from incomplete customer data.
 
-In short, DataGuard turns a silent data-quality issue into an early, actionable incident—reducing bad data in the lake and lowering the risk of downstream impact.
+In short, DataGuard turns a silent data-quality issue into an early, actionable incident—reducing
+bad data in the lake and lowering the risk of downstream impact.
 ======================================================================================================
 
 
