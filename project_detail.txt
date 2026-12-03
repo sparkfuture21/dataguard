@@ -38,12 +38,13 @@ Bad records are quarantined before reaching the valid-events topic.
 
 Null-rate issues are detected in near real time.
 
-Incident triage is faster because the agent surfaces contract, metrics, incident, and producer context.
+Incident triage is faster because the agent surfaces contract, metrics, incident, 
+and producer context.
 
 Downstream analytics and AI systems are protected from incomplete customer data.
 
-In short, DataGuard turns a silent data-quality issue into an early, actionable incident—reducing
-bad data in the lake and lowering the risk of downstream impact.
+In short, DataGuard turns a silent data-quality issue into an early, 
+actionable incident—reducing bad data in the lake and lowering the risk of downstream impact.
 ======================================================================================================
 
 
@@ -274,9 +275,13 @@ CREATE TABLE `dataguard-agent-recommendations` (
 
 What feature in Confluent could make this project really easy?  
 ======================================================================================================
-Tableflow would make the project much easier because it turns our validated Kafka topic directly into an Iceberg table. We would not need to build and maintain a separate Iceberg sink connector or ETL pipeline. Flink handles validation and quarantine, and Tableflow handles the path from Kafka to Iceberg automatically
+Tableflow would make the project much easier because it turns our 
+validated Kafka topic directly into an Iceberg table. 
+We would not need to build and maintain a separate Iceberg sink connector or ETL pipeline. 
+Flink handles validation and quarantine, and 
+Tableflow handles the path from Kafka to Iceberg automatically
 ======================================================================================================
 
 DataGuard uses Lightning Tables, the Real-Time Context Engine with MCP, and a Streaming Agent.
- Lightning Tables provide current data, RTCE exposes it through MCP, and the 
- Streaming Agent uses that context to investigate and recommend an action.
+Lightning Tables provide current data, RTCE exposes it through MCP, and the 
+Streaming Agent uses that context to investigate and recommend an action.
