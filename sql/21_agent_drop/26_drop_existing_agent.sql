@@ -1,0 +1,1 @@
+DROP AGENT IF EXISTS `dataguard_incident_agent`;

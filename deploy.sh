@@ -3,13 +3,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TF="$ROOT/infra/terraform"
-MODE="apply"; LIGHTNING=1
+MODE="apply"; DEPLOY_AGENT_COMPONENTS=true; DEPLOY_LIGHTNING_TABLES=true
 
 for a in "$@"; do
   case "$a" in
     --plan) MODE="plan" ;;
     --destroy) MODE="destroy" ;;
-    --skip-lightning) LIGHTNING=0 ;;
+    --skip-lightning) DEPLOY_AGENT_COMPONENTS=false; DEPLOY_LIGHTNING_TABLES=false ;;
     -h|--help) echo "Usage: ./deploy.sh [--plan|--destroy] [--skip-lightning]"; exit 0 ;;
     *) echo "Unknown option: $a"; exit 1 ;;
   esac
@@ -28,11 +28,18 @@ terraform init -input=false
 terraform validate
 
 case "$MODE" in
-  plan)    terraform plan -input=false; exit 0 ;;
+  plan)
+    terraform plan -input=false \
+      -var="deploy_agent_components=$DEPLOY_AGENT_COMPONENTS" \
+      -var="deploy_lightning_tables=$DEPLOY_LIGHTNING_TABLES"
+    exit 0
+    ;;
   destroy) terraform destroy -auto-approve -input=false; rm -f "$ROOT/.env"; exit 0 ;;
 esac
 
-terraform apply -auto-approve -input=false
+terraform apply -auto-approve -input=false \
+  -var="deploy_agent_components=$DEPLOY_AGENT_COMPONENTS" \
+  -var="deploy_lightning_tables=$DEPLOY_LIGHTNING_TABLES"
 
 out() { terraform output -raw "$1"; }
 
@@ -46,26 +53,7 @@ CONFLUENT_SCHEMA_REGISTRY_API_SECRET=$(out producer_sr_api_secret)
 EOF
 chmod 600 "$ROOT/.env"
 echo "Wrote $ROOT/.env"
-
-if [ "$LIGHTNING" = "1" ]; then
-  if command -v confluent >/dev/null; then
-    ENV_ID="$(out environment_id)"; CLOUD="$(out cloud | tr 'A-Z' 'a-z')"; REGION="$(out region)"
-    confluent environment use "$ENV_ID" >/dev/null || true
-    for t in dataguard-table-contracts dataguard-producer-metadata \
-             dataguard-current-quality-metrics dataguard-active-incidents \
-             dataguard-agent-recommendations; do
-      echo "Enabling Lightning Table: $t"
-      confluent rtce rtce-topic create --cloud "$CLOUD" --region "$REGION" \
-        --topic-name "$t" --description "DataGuard $t" \
-        || echo "  could not enable $t (enable it in the console)"
-    done
-  else
-    echo "Confluent CLI not found. Enable Lightning Tables in the console for:"
-    echo "  dataguard-table-contracts dataguard-producer-metadata"
-    echo "  dataguard-current-quality-metrics dataguard-active-incidents"
-    echo "  dataguard-agent-recommendations"
-  fi
-fi
+echo "RTCE MCP endpoint: $(out rtce_mcp_endpoint)"
 
 cat <<EOF
 

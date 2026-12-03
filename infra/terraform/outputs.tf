@@ -14,6 +14,10 @@ output "region" {
   value = var.region
 }
 
+output "rtce_mcp_endpoint" {
+  value = local.rtce_mcp_endpoint
+}
+
 output "bootstrap_servers" {
   value = replace(data.confluent_kafka_cluster.this.bootstrap_endpoint, "SASL_SSL://", "")
 }

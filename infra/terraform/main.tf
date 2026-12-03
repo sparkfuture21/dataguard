@@ -20,7 +20,7 @@ resource "confluent_kafka_cluster" "this" {
   cloud        = var.cloud
   region       = var.region
 
-  basic {}
+  standard {}
 
   environment {
     id = local.env_id
@@ -116,6 +116,8 @@ resource "confluent_api_key" "flink" {
 
 resource "confluent_api_key" "producer_kafka" {
   display_name = "dataguard-producer-kafka-key"
+
+  disable_wait_for_ready = true
 
   owner {
     id          = confluent_service_account.producer.id

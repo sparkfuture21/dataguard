@@ -57,8 +57,8 @@ variable "flink_max_cfu" {
 
 variable "create_llm_textgen_model" {
   type        = bool
-  default     = false
-  description = "Create a new Confluent managed model named llm_textgen_model. Set false to reuse the hackathon-provided model."
+  default     = true
+  description = "Create llm_textgen_model if it does not already exist. Set false only when the target environment already has the model."
 }
 
 variable "managed_model_name" {
@@ -67,6 +67,20 @@ variable "managed_model_name" {
   description = "Confluent managed model identifier. Used only when create_llm_textgen_model = true."
 }
 
+variable "deploy_agent_components" {
+  type        = bool
+  default     = true
+  description = "Create the MCP connection, agent, and pipeline statements after Lightning Tables are ready."
+}
+
+variable "deploy_lightning_tables" {
+  type        = bool
+  default     = true
+  description = "Create Lightning Tables for the DataGuard Kafka topics."
+}
+
 variable "rtce_mcp_endpoint" {
-  type = string
+  type        = string
+  default     = ""
+  description = "Optional RTCE MCP endpoint override. Defaults to the endpoint for the managed organization, environment, and Kafka cluster."
 }

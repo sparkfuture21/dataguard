@@ -1,0 +1,1 @@
+DROP TOOL IF EXISTS `dataguard_contract_context`;

@@ -1,0 +1,274 @@
+Please provide the GitHub repo link for your app below (with public access)
+======================================================================================================
+https://github.com/sparkfuture21/dataguard.git
+======================================================================================================
+
+Please link to a screenshot of your app or your Stream Lineage.
+======================================================================================================
+https://ibb.co/hFLPHT80
+======================================================================================================
+
+
+What business problem does your app solve, who is affected, and what is the measurable benefit?
+======================================================================================================
+DataGuard validates incoming Kafka events against a data contract, routes invalid records to a quarantine topic, and detects a high null customer_id rate. The demo prepares a valid-events topic for downstream use; an Iceberg sink is not currently connected.
+
+When the null rate exceeds the 1% threshold in a five-minute tumbling event-time window, Flink raises a NULL_RATE_BREACH incident and the Streaming Agent provides an evidence-based, approval-gated recommendation. The metric is emitted after the window closes and its watermark passes the end time. In the demo, healthy traffic stays below 1%, while the fault scenario pushes the null rate to about 18%.
+
+Who benefits:
+
+Data platform and on-call teams get faster incident detection and less manual investigation.
+
+Analytics and BI teams can consume the validated-events topic; wiring it to Iceberg is a future step.
+
+Producer teams get quicker feedback when their events violate the contract.
+
+Business and AI consumers are less likely to act on incomplete customer data.
+
+Measurable benefit:
+
+Bad records are quarantined before reaching the valid-events topic.
+
+Null-rate issues are detected in near real time.
+
+Incident triage is faster because the agent surfaces contract, metrics, incident, and producer context.
+
+Downstream analytics and AI systems are protected from incomplete customer data.
+
+In short, DataGuard turns a silent data-quality issue into an early, actionable incident—reducing bad data in the lake and lowering the risk of downstream impact.
+======================================================================================================
+
+
+
+Which Confluent connector(s) are you using?
+======================================================================================================
+We are not using a Confluent connector in the current demo. 
+The pipeline uses Kafka, Flink SQL, Lightning Tables, and a Streaming Agent. 
+For production, we would use confluent Tableflow to write validated order events into Iceberg.
+======================================================================================================
+
+show your Flink stream processing query
+======================================================================================================
+The tables, Lightning Tables, MCP connection, and agent are provisioned by `./deploy.sh`.
+The raw-event table parses the producer's ISO-8601 `order_ts` into `order_time` and
+uses an explicit five-second watermark. The five-minute tumbling metric uses
+`order_time` rather than Kafka's implicit `$rowtime`.
+This is the deployed streaming pipeline, in execution order. Paste the statements
+into a Flink SQL workspace if you want to inspect or run them individually.
+
+```sql
+-- Seed the data contract and producer context.
+INSERT INTO `dataguard-table-contracts` VALUES
+  ('orders', 'payments-ingest', '#payments-oncall', 0.01, 300, 'P1',
+   'finance_revenue,customer_360,churn_features');
+
+INSERT INTO `dataguard-producer-metadata` VALUES
+  ('orders', 'orders-service', 'payments-ingest', 'v2.4.1',
+   'Deployed recently; changed customer lookup in checkout path');
+
+-- Quarantine events with a missing required customer_id.
+INSERT INTO `dataguard-quarantine-events`
+SELECT event_id, table_id, order_id, customer_id, amount, currency, order_ts, producer_version,
+       'NULL_REQUIRED_FIELD', 'customer_id'
+FROM `dataguard-raw-events`
+WHERE customer_id IS NULL;
+
+-- Route valid events downstream.
+INSERT INTO `dataguard-valid-events`
+SELECT event_id, table_id, order_id, customer_id, amount, currency, order_ts, producer_version
+FROM `dataguard-raw-events`
+WHERE customer_id IS NOT NULL;
+
+-- Compute the customer_id null rate in five-minute event-time windows.
+INSERT INTO `dataguard-current-quality-metrics`
+SELECT
+  table_id,
+  'null_rate_customer_id',
+  CAST(SUM(CASE WHEN customer_id IS NULL THEN 1 ELSE 0 END) AS DOUBLE) / COUNT(*),
+  0.01,
+  window_end
+FROM TABLE(
+  TUMBLE(TABLE `dataguard-raw-events`, DESCRIPTOR(order_time), INTERVAL '5' MINUTE)
+)
+GROUP BY table_id, window_start, window_end;
+
+-- Raise incidents when the metric exceeds its configured threshold.
+INSERT INTO `dataguard-active-incidents`
+SELECT
+  CONCAT(table_id, '-', metric, '-', CAST(window_end AS STRING)),
+  table_id,
+  'NULL_RATE_BREACH',
+  'customer_id',
+  `value`,
+  threshold,
+  CASE WHEN `value` >= 0.10 THEN 'P1' ELSE 'P2' END,
+  'OPEN',
+  'payments-ingest',
+  window_end
+FROM `dataguard-current-quality-metrics`
+WHERE metric = 'null_rate_customer_id' AND `value` > threshold;
+
+-- Run the agent once for each newly inserted incident.
+INSERT INTO `dataguard-agent-recommendations`
+WITH new_incidents AS (
+  SELECT *
+  FROM TO_CHANGELOG(
+    input => TABLE `dataguard-active-incidents` PARTITION BY incident_id,
+    op_mapping => MAP['INSERT', 'INSERT']
+  )
+)
+SELECT i.incident_id, agent_result.response
+FROM new_incidents AS i,
+LATERAL TABLE(AI_RUN_AGENT(
+  `dataguard_incident_agent`,
+  CONCAT('Investigate DataGuard incident ', i.incident_id,
+         ' for table ', i.table_id,
+         '. Violation: ', i.violation,
+         ' on field ', i.field,
+         '. Observed rate: ', CAST(i.observed_null_rate AS STRING),
+         '. Threshold: ', CAST(i.threshold AS STRING),
+         '. Recommend a safe, approval-gated remediation.'),
+  i.incident_id
+)) AS agent_result(agent_status, response)
+WHERE i.status = 'OPEN';
+```
+======================================================================================================
+
+
+DATAGUARD SCHEMAS 
+======================================================================================================
+These are the eight topic schemas used by the deployed Terraform/Flink project.
+
+```sql
+-- 1. Producer input. Kafka record key: order_id.
+-- Example payload fields: event_id, table_id, order_id, customer_id,
+-- amount, currency, order_ts, producer_version.
+CREATE TABLE `dataguard-raw-events` (
+  event_id STRING,
+  table_id STRING,
+  order_id STRING,
+  customer_id STRING,
+  amount DOUBLE,
+  currency STRING,
+  order_ts STRING,
+  producer_version STRING,
+  order_time AS TO_TIMESTAMP_LTZ(order_ts, 'yyyy-MM-dd''T''HH:mm:ss.SSSXXX'),
+  WATERMARK FOR order_time AS order_time - INTERVAL '5' SECOND
+) WITH (
+  'value.format' = 'json-registry'
+);
+
+-- 2. Events that pass validation.
+CREATE TABLE `dataguard-valid-events` (
+  event_id STRING,
+  table_id STRING,
+  order_id STRING,
+  customer_id STRING,
+  amount DOUBLE,
+  currency STRING,
+  order_ts STRING,
+  producer_version STRING
+) WITH (
+  'value.format' = 'json-registry'
+);
+
+-- 3. Rejected events with validation details.
+CREATE TABLE `dataguard-quarantine-events` (
+  event_id STRING,
+  table_id STRING,
+  order_id STRING,
+  customer_id STRING,
+  amount DOUBLE,
+  currency STRING,
+  order_ts STRING,
+  producer_version STRING,
+  violation STRING,
+  violation_field STRING
+) WITH (
+  'value.format' = 'json-registry'
+);
+
+-- 4. Latest quality metric per table and metric name.
+CREATE TABLE `dataguard-current-quality-metrics` (
+  table_id STRING,
+  metric STRING,
+  `value` DOUBLE,
+  threshold DOUBLE,
+  window_end TIMESTAMP_LTZ(3),
+  PRIMARY KEY (table_id, metric) NOT ENFORCED
+) WITH (
+  'changelog.mode' = 'upsert',
+  'kafka.cleanup-policy' = 'compact',
+  'value.format' = 'json-registry'
+);
+
+-- 5. Active data-quality incidents.
+CREATE TABLE `dataguard-active-incidents` (
+  incident_id STRING,
+  table_id STRING,
+  violation STRING,
+  field STRING,
+  observed_null_rate DOUBLE,
+  threshold DOUBLE,
+  severity STRING,
+  status STRING,
+  owner_team STRING,
+  detected_at TIMESTAMP_LTZ(3),
+  PRIMARY KEY (incident_id) NOT ENFORCED
+) WITH (
+  'changelog.mode' = 'upsert',
+  'kafka.cleanup-policy' = 'compact',
+  'value.format' = 'json-registry'
+);
+
+-- 6. Data contract context.
+CREATE TABLE `dataguard-table-contracts` (
+  table_id STRING,
+  owner_team STRING,
+  on_call_channel STRING,
+  max_null_rate_customer_id DOUBLE,
+  freshness_sla_seconds INT,
+  criticality STRING,
+  downstream_dependencies STRING,
+  PRIMARY KEY (table_id) NOT ENFORCED
+) WITH (
+  'changelog.mode' = 'upsert',
+  'kafka.cleanup-policy' = 'compact',
+  'value.format' = 'json-registry'
+);
+
+-- 7. Producer ownership and deployment context.
+CREATE TABLE `dataguard-producer-metadata` (
+  table_id STRING,
+  service STRING,
+  owner_team STRING,
+  last_deployment_version STRING,
+  last_deployment_note STRING,
+  PRIMARY KEY (table_id) NOT ENFORCED
+) WITH (
+  'changelog.mode' = 'upsert',
+  'kafka.cleanup-policy' = 'compact',
+  'value.format' = 'json-registry'
+);
+
+-- 8. Agent recommendation per incident.
+CREATE TABLE `dataguard-agent-recommendations` (
+  incident_id STRING,
+  recommendation STRING,
+  PRIMARY KEY (incident_id) NOT ENFORCED
+) WITH (
+  'changelog.mode' = 'upsert',
+  'kafka.cleanup-policy' = 'compact',
+  'value.format' = 'json-registry'
+);
+```
+======================================================================================================
+
+What feature in Confluent could make this project really easy?  
+======================================================================================================
+Tableflow would make the project much easier because it turns our validated Kafka topic directly into an Iceberg table. We would not need to build and maintain a separate Iceberg sink connector or ETL pipeline. Flink handles validation and quarantine, and Tableflow handles the path from Kafka to Iceberg automatically
+======================================================================================================
+
+DataGuard uses Lightning Tables, the Real-Time Context Engine with MCP, and a Streaming Agent.
+ Lightning Tables provide current data, RTCE exposes it through MCP, and the 
+ Streaming Agent uses that context to investigate and recommend an action.

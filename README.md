@@ -2,7 +2,14 @@
 
 Data-contract enforcement for Kafka streams on Confluent Cloud, with an AI-assisted incident agent.
 
-Flink SQL validates `orders` events, quarantines bad records, computes a rolling 5-minute null rate for `customer_id`, and opens incidents. A Confluent Streaming Agent reads each incident, queries Lightning Tables through the Real-Time Context Engine MCP server, and writes a proposal-only recommendation. A human approves any action.
+Flink SQL validates `orders` events, quarantines bad records, computes a five-minute tumbling null rate for `customer_id`, and opens incidents. Event time is parsed from the producer's `order_ts` field and uses a five-second watermark. A Confluent Streaming Agent reads each new incident, queries Lightning Tables through the Real-Time Context Engine MCP server, and writes a proposal-only recommendation. A human approves any action.
+
+See [stream-lineage.md](stream-lineage.md) for the current Kafka, Flink, Lightning Tables, RTCE, and agent flow.
+
+![DataGuard stream lineage](stream-lineage.png)
+
+See [deployment-flow.md](deployment-flow.md) for the Terraform provisioning sequence and script modes.
+Rendered image: [deployment-flow.png](deployment-flow.png).
 
 ## What Terraform creates
 
@@ -13,21 +20,22 @@ Flink SQL validates `orders` events, quarantines bad records, computes a rolling
 | Schema Registry | Looked up (enabled with the environment) |
 | Service accounts, role bindings, API keys | `dataguard-app-manager`, `dataguard-producer` |
 | Flink compute pool | Created |
-| `llm_textgen_model` | Created if `create_llm_textgen_model = true`; reused if `false` |
+| `llm_textgen_model` | Created if missing by default; set `create_llm_textgen_model = false` only when already provisioned |
 | Flink SQL (connections, tables, agent, pipeline, seed data) | Created from `sql/` as `confluent_flink_statement` |
 | Kafka topics | Created by Flink `CREATE TABLE` (topic name = table name) |
+| Lightning Tables | Created by Terraform for all five DataGuard topics |
 
-Lightning Tables are enabled by `deploy.sh` through the Confluent CLI when installed. Otherwise enable them in the console.
+Lightning Tables are created by Terraform after their Kafka topics are ready.
 
 ## LLM model
 
-The hackathon environment provides a Confluent-hosted model named `llm_textgen_model`. Keep the default:
+Terraform creates a Confluent-hosted model named `llm_textgen_model` if it is missing. This also works when the model is already provisioned because the statement uses `IF NOT EXISTS`:
 
 ```hcl
-create_llm_textgen_model = false
+create_llm_textgen_model = true
 ```
 
-Set it to `true` only if the model does not exist. Terraform then runs `CREATE MODEL IF NOT EXISTS llm_textgen_model` with `provider = 'confluent'` and `managed_model_name`. No external LLM API key is needed in either mode.
+Set it to `false` only if the target environment already has this model. Terraform creates it with `provider = 'confluent'` and `managed_model_name`; no external LLM API key is needed.
 
 ## Quick start
 
@@ -39,7 +47,11 @@ cp infra/terraform/terraform.tfvars.example infra/terraform/terraform.tfvars
 ./deploy.sh
 ```
 
-`deploy.sh` runs init, validate and apply, enables Lightning Tables (if the CLI is available), and writes `.env` with producer credentials.
+`deploy.sh` runs init, validate, and a complete Terraform apply, then writes `.env` with producer credentials. It does not require the Confluent CLI.
+
+The apply creates the base topics, enables their Lightning Tables, and then creates the MCP connection, agent, and pipeline in dependency order. Terraform prints the generated RTCE endpoint and exposes it as `terraform output -raw rtce_mcp_endpoint`. `./deploy.sh --skip-lightning` is available for a base-only deployment; it defers Lightning Tables and dependent agent components.
+
+The metric uses a five-minute tumbling window, not a continuously rolling window. Results are emitted after the window closes and its watermark passes the end time.
 
 ```bash
 uv sync
@@ -53,8 +65,7 @@ Flags: `./deploy.sh --plan`, `./deploy.sh --destroy`, `./deploy.sh --skip-lightn
 
 - Terraform 1.5+, `uv`, Python 3.10+
 - Confluent Cloud API key and secret (`confluent_cloud_api_key`, `confluent_cloud_api_secret`), created by you or your org admin
-- The Real-Time Context Engine MCP endpoint
-- Optional: Confluent CLI
+- The Real-Time Context Engine MCP endpoint is derived from the Terraform-managed organization, environment, and Kafka cluster. An override is optional.
 
 ## Layout
 
@@ -66,7 +77,7 @@ src/dataguard/     producer
 config/            contract reference
 ```
 
-Stages: `00_connections` -> `10_tables` -> `20_agent` -> `30_pipeline`.
+Terraform orders the SQL and resources as follows: MCP connection and core tables; Lightning Tables; legacy-agent/tool cleanup and RTCE tool creation; agent creation; then seed data and streaming pipeline statements. The source SQL is grouped under `00_connections/`, `10_tables/`, `20_agent_tools/`, `20_agent/`, `21_agent_drop/`, `22_tool_cleanup/`, and `30_pipeline/`.
 
 ## Test the agent
 
@@ -87,7 +98,7 @@ SELECT * FROM `dataguard-agent-recommendations`;
 
 ## Caveats
 
-- Streaming Agent SQL (`CREATE AGENT`, `CREATE TOOL`, `AI_RUN_AGENT`) and MCP options follow Confluent docs but were not run against a live account. If a statement fails, compare it with current docs.
+- Streaming Agent and RTCE MCP availability depends on the Confluent account, region, and preview-feature access. The current agent produces recommendations only; automated remediation is not configured.
 - `terraform destroy` stops statements. Topics created by Flink DDL remain if you reuse an existing cluster.
 - `EnvironmentAdmin` for the app-manager account is for hackathon speed; narrow it for production.
 - Iceberg sink is not wired up. Add the Iceberg Sink connector on `dataguard-valid-events` next.

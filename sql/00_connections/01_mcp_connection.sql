@@ -1,6 +1,8 @@
-CREATE CONNECTION IF NOT EXISTS `dataguard_rtce_mcp`
+CREATE CONNECTION IF NOT EXISTS `dataguard_rtce_mcp_streamable`
 WITH (
   'type' = 'mcp_server',
   'endpoint' = '${rtce_mcp_endpoint}',
-  'api-key' = '${cloud_api_key}'
+  'username' = '${cloud_api_key}',
+  'password' = '${cloud_api_secret}',
+  'transport-type' = 'STREAMABLE_HTTP'
 );

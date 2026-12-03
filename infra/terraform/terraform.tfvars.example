@@ -17,12 +17,11 @@ cloud         = "AWS"
 region        = "us-east-1"
 flink_max_cfu = 10
 
-# Set true only if the hackathon environment does not already provide llm_textgen_model.
-# When true, Terraform creates a new Confluent managed model named llm_textgen_model.
-# When false, DataGuard reuses the pre-provisioned llm_textgen_model.
-create_llm_textgen_model = false
+# Creates the model when missing; safe to keep enabled when the model already exists.
+create_llm_textgen_model = true
 
 # Used only when create_llm_textgen_model = true.
 managed_model_name = "anthropic.claude-sonnet-4-6"
 
-rtce_mcp_endpoint = "<real-time-context-engine-mcp-endpoint>"
+# Optional. Terraform derives this from the created organization, environment, and cluster.
+rtce_mcp_endpoint = ""

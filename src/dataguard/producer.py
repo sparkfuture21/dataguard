@@ -23,7 +23,7 @@ def build_event(fault: bool) -> dict:
         "customer_id": customer,
         "amount": round(random.uniform(5, 500), 2),
         "currency": random.choice(["INR", "USD", "EUR"]),
-        "order_ts": datetime.now(timezone.utc).isoformat(),
+        "order_ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "producer_version": "v2.4.1" if fault else "v2.4.0",
     }
 

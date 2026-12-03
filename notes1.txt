@@ -8,37 +8,56 @@ git remote add origin https://github.com/sparkfuture21/dataguard.git
 #git remote set-url origin https://github.com/sparkfuture21/dataguard.git
 git push -u origin main
 
-============================
-sudo apt update
-sudo apt install gh
-gh auth login
-(use https and login with web browser)
-ADAB-7846
-gh repo create sparkfuture21/dataguard --public 
-gh repo create sparkfuture21/dataguard --private
-
-gh repo create sparkfuture21/dataguard --public --license mit
-
-gh api licenses/mit --jq .body > LICENSE
-Edit LICENSE to replace [year] and [fullname], then commit and push:
-git add LICENSE
-git commit -m "Add MIT license"
-git push -u origin main
-===
-If this is your own project and you want others to freely use 
-and modify it, MIT License is a simple, common choice.
-
-If you want the repository private or 
-don’t want to grant reuse rights, choose No license. 
-
-If it’s public and you want explicit patent protections too, 
-consider Apache License 2.0. 
-Don’t apply a license to code you don’t have the rights to license.
-===
-
-
 
 stream lineage image link
-https://ibb.co/pvHvTn4W
+https://ibb.co/hFLPHT80
 
 https://spark-future.imgbb.com/
+
+show models;
+
+SHOW CREATE MODEL llm_textgen_model;
+CREATE MODEL `env1`.`kafka1`.`llm_textgen_model`
+INPUT (`prompt` VARCHAR(2147483647))
+OUTPUT (`response` VARCHAR(2147483647))
+WITH (
+  'confluent.model' = 'anthropic.claude-sonnet-4-6',
+  'confluent.params.max_tokens' = '50000',
+  'provider' = 'confluent',
+  'task' = 'text_generation'
+)
+
+DESCRIBE MODEL llm_textgen_model;
+1	true	(
+  `prompt` STRING
+)	(
+  `response` STRING
+)	
+Copy
+(
+  'confluent.model'='anthropic.claude-sonnet-4-6',
+  'confluent.params.max_tokens'='50000',
+  'provider'='confluent',
+  'task'='text_generation'
+)
+
+# Full deployment: infrastructure, Lightning Tables, agent, and application setup
+========================================================================================
+cd /home/user1/projects/quickstart-streaming-agents/dataguard || exit 1
+set -euo pipefail
+
+./deploy.sh
+RTCE_MCP_ENDPOINT=$(terraform -chdir=infra/terraform output -raw rtce_mcp_endpoint)
+printf 'RTCE MCP endpoint: %s\n' "$RTCE_MCP_ENDPOINT"
+
+set -a
+source .env
+set +a
+uv sync
+
+# Deployment ends here. Run either traffic test separately; each producer
+# runs until Ctrl+C.
+# Healthy traffic: uv run dataguard-produce
+# Fault traffic:   DATAFAULT_MODE=null_customer uv run dataguard-produce
+
+# Optional teardown (destructive): ./deploy.sh --destroy
